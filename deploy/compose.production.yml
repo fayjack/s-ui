@@ -1,0 +1,42 @@
+# 生产机只运行已构建或导入的镜像，不在启动时编译或拉取。
+# 用法：docker compose --env-file production.env -f compose.production.yml config
+name: sui-production
+
+services:
+  s-ui:
+    image: ${SUI_IMAGE:?请在 production.env 中填写已导入的版本化镜像}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      SUI_UPDATE_MODE: local
+      SUI_DB_FOLDER: /app/db
+      SUI_LOG_LEVEL: info
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${SUI_PANEL_PORT:-2095}:2095/tcp"
+      - "127.0.0.1:${SUI_SUB_PORT:-2096}:2096/tcp"
+      # 按实际入站补充，不能只在面板里创建：
+      # - "8443:8443/tcp"
+      # - "8443:8443/udp"
+    volumes:
+      - type: bind
+        source: ${SUI_DATA_DIR:?请填写生产数据的绝对路径}/db
+        target: /app/db
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SUI_DATA_DIR:?请填写生产数据的绝对路径}/cert
+        target: /app/cert
+        read_only: true
+        bind:
+          create_host_path: false
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

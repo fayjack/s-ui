@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +54,14 @@ var updateCache struct {
 // version. The lookup is cached for every admin, and a failure answers with
 // no newer version rather than an error: the panel only shows the result.
 func (s *UpdateService) CheckUpdate() UpdateInfo {
+	// Local deployments are replaced by the operator from a locally built
+	// image. Do this before reading the cache so an old online result cannot
+	// offer an upstream upgrade after the mode changes.
+	if localUpdatesOnly() {
+		current := config.GetVersion()
+		return UpdateInfo{Current: current, Latest: current, Method: UpdateManual}
+	}
+
 	updateCache.Lock()
 	defer updateCache.Unlock()
 	if !updateCache.checkedAt.IsZero() && time.Since(updateCache.checkedAt) < updateCache.ttl {
@@ -75,6 +84,10 @@ func (s *UpdateService) CheckUpdate() UpdateInfo {
 	updateCache.info = info
 	updateCache.checkedAt = time.Now()
 	return info
+}
+
+func localUpdatesOnly() bool {
+	return os.Getenv("SUI_UPDATE_MODE") == "local"
 }
 
 func fetchLatestRelease() (string, string, error) {

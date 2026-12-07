@@ -1,0 +1,20 @@
+# Build once from the checked-out backend and frontend, then deploy this image.
+# For an offline host: docker load first, then compose up --no-build --pull never.
+name: sui-local
+services:
+  s-ui:
+    image: fayjack/s-ui:local
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      SUI_UPDATE_MODE: local
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:2095:2095"
+      - "127.0.0.1:2096:2096"
+    volumes:
+      - ./db:/app/db
+      - ./cert:/app/cert:ro

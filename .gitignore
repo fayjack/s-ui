@@ -10,11 +10,15 @@ main
 tmp
 .sync*
 *.tar.gz
+s-ui-local*.tar
 frontend/
 
 # local env files
+.env
 .env.local
 .env.*.local
+production.env
+cert/
 
 # Log files
 *.log*

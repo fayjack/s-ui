@@ -3,10 +3,58 @@ package service
 import (
 	"archive/tar"
 	"compress/gzip"
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/alireza0/s-ui/config"
 )
+
+type updateRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f updateRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestLocalUpdateModeDoesNotCheckOrUpgrade(t *testing.T) {
+	t.Setenv("SUI_UPDATE_MODE", "local")
+	transport := http.DefaultTransport
+	http.DefaultTransport = updateRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Error("local update mode made an HTTP request")
+		return nil, errors.New("network is disabled in this test")
+	})
+	t.Cleanup(func() { http.DefaultTransport = transport })
+
+	// An online result cached before switching to local mode must be ignored.
+	updateCache.Lock()
+	oldInfo, oldCheckedAt, oldTTL := updateCache.info, updateCache.checkedAt, updateCache.ttl
+	updateCache.info = UpdateInfo{Latest: "999.0.0", HasUpdate: true, Method: UpdateSystemd}
+	updateCache.checkedAt, updateCache.ttl = time.Now(), time.Hour
+	updateCache.Unlock()
+	t.Cleanup(func() {
+		updateCache.Lock()
+		updateCache.info, updateCache.checkedAt, updateCache.ttl = oldInfo, oldCheckedAt, oldTTL
+		updateCache.Unlock()
+	})
+
+	s := &UpdateService{}
+	info := s.CheckUpdate()
+	if info.HasUpdate || info.Current != config.GetVersion() || info.Latest != info.Current || info.Method != UpdateManual || info.URL != "" {
+		t.Fatalf("unexpected local update result: %+v", info)
+	}
+	updateCache.Lock()
+	updateCache.checkedAt = time.Time{}
+	updateCache.Unlock()
+	if info = s.CheckUpdate(); info.HasUpdate || info.Latest != config.GetVersion() {
+		t.Fatalf("unexpected uncached local update result: %+v", info)
+	}
+	if err := s.Upgrade(); err == nil {
+		t.Fatal("local update mode allowed an online upgrade")
+	}
+}
 
 func TestIsNewerVersion(t *testing.T) {
 	cases := []struct {

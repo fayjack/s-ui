@@ -1,0 +1,65 @@
+# 在宿主机 Nginx 的 http 上下文中包含本文件，例如 conf.d/s-ui.conf。
+# 先替换域名并完成证书签发，再 nginx -t；详见中文部署方案。
+# 两个域名共用一张包含两个 SAN 的证书，证书名称为 panel.example.com。
+server {
+    listen 80;
+    server_name panel.example.com sub.example.com;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name panel.example.com;
+    ssl_certificate /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_max_body_size 64m;
+
+    location = / { return 302 /app/; }
+    location = /app { return 302 /app/; }
+    location /app/ {
+        # 管理员固定 IP 时，可在这里启用白名单并替换示例地址：
+        # allow 203.0.113.10/32;
+        # deny all;
+        # 不带尾随 /，保留 /app/，让后端收到完整路径。
+        proxy_pass http://127.0.0.1:2095;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_read_timeout 300s;
+    }
+    location / { return 404; }
+}
+
+server {
+    listen 443 ssl;
+    server_name sub.example.com;
+    ssl_certificate /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # 订阅路径含用户标识，避免写入常规访问日志。
+    access_log off;
+
+    location /sub/ {
+        proxy_pass http://127.0.0.1:2096;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_cache off;
+        add_header Cache-Control "no-store" always;
+    }
+    location / { return 404; }
+}

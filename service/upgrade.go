@@ -107,6 +107,10 @@ func releaseArch() (string, error) {
 // stop, migration and start run outside it, in a transient unit that outlives
 // the service it restarts.
 func (s *UpdateService) Upgrade() error {
+	if localUpdatesOnly() {
+		return common.NewError("online updates are disabled; install a locally built image")
+	}
+
 	info := s.CheckUpdate()
 	if info.Method != UpdateSystemd {
 		return common.NewError("this installation cannot be updated from the panel")

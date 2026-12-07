@@ -40,6 +40,10 @@ RUN CRONET_DIR=$(go list -m -f '{{.Dir}}' github.com/sagernet/cronet-go/lib/linu
 COPY . .
 COPY --from=front-builder /app/dist/ /app/web/html/
 
+# Windows checkouts may use CRLF. Normalize the scripts that Linux executes.
+RUN sed -i 's/\r$//' ./build-tags.sh ./entrypoint.sh && \
+    chmod 0755 ./entrypoint.sh
+
 RUN if [ "$TARGETARCH" = "arm" ]; then export GOARM=7; [ "$TARGETVARIANT" = "v6" ] && export GOARM=6; fi; \
     . ./build-tags.sh && \
     TAGS=$(tags_for docker) && \
@@ -55,7 +59,7 @@ RUN set -ex && apk upgrade --no-cache --scripts=no apk-tools && \
     addgroup -S -g 10001 sui && \
     adduser -S -u 10001 -G sui -h /app -s /sbin/nologin sui
 COPY --from=backend-builder /app/sui /app/libcronet.so /app/
-COPY entrypoint.sh /app/
+COPY --from=backend-builder /app/entrypoint.sh /app/
 
 # Asks the binary, which reads the port the operator actually configured. A
 # check with the port written in here goes red the moment they change it in the
